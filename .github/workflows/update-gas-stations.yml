@@ -1,9 +1,9 @@
 name: 아산페이 주유소 데이터 갱신
 
+# 조폐공사 서버 웹 방화벽이 GitHub 서버(해외 IP) 요청을 막아 지금은 실패합니다.
+# 데이터 갱신은 windows/run.bat 을 한국 PC에서 실행하세요 (README 참고).
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "17 21 * * 0"   # 매주 월요일 06:17 (KST)
 
 permissions:
   contents: write
