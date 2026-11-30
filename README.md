@@ -11,15 +11,16 @@
   - 어느 항목에든 `정책수당 전용`(띄어쓰기 무관)이 들어 있으면 제외 → `data/excluded_policy_only.csv`에 따로 기록
   - 같은 매장(사업자번호+주소)이 카드/모바일/지류로 중복되면 하나로 합침
 
-## 갱신 방법
+## 갱신 방법 (Windows PC)
 
-1. 공공데이터포털에서 위 API **활용신청** 후 일반 인증키(Decoding)를 발급받습니다.
-2. 둘 중 하나로 실행합니다.
-   - **GitHub Actions**: 저장소 Settings → Secrets and variables → Actions에 `DATA_GO_KR_KEY`로 키를 저장하고,
-     Actions 탭에서 "아산페이 주유소 데이터 갱신"을 실행합니다. (이후 매주 월요일 자동 갱신)
-   - **내 컴퓨터**:
-     ```bash
-     export DATA_GO_KR_KEY='발급받은 키'
-     python3 scripts/fetch_asan_gas.py
-     ```
-3. 지도 보기: `python3 -m http.server` 후 http://localhost:8000 접속 (또는 GitHub Pages로 공개)
+조폐공사 서버의 웹 방화벽이 GitHub 서버(해외 IP)에서 온 요청을 막기 때문에, **한국에 있는 PC에서** 실행합니다.
+
+1. 공공데이터포털에서 위 API를 **활용신청**하고 **일반 인증키(Decoding)**를 복사해 둡니다.
+2. 이 저장소 첫 화면의 초록색 **Code → Download ZIP**으로 내려받아 압축을 풉니다.
+3. `windows` 폴더의 **`run.bat`**을 더블클릭하고, 인증키를 붙여넣은 뒤 Enter를 누릅니다.
+   - "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행**을 누릅니다.
+4. 끝나면 `data` 폴더에 `gas_stations.json`이 생깁니다.
+5. GitHub 저장소의 `data` 폴더로 가서 **Add file → Upload files**를 누르고, 이 파일을 끌어다 놓은 뒤 **Commit changes**를 누릅니다.
+6. 1~2분 뒤 지도 페이지(GitHub Pages)를 새로고침합니다.
+
+Python이 있다면 `DATA_GO_KR_KEY='키' python3 scripts/fetch_asan_gas.py`로도 같은 파일을 만들 수 있습니다.
