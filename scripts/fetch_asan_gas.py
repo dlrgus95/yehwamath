@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -37,15 +38,38 @@ def fetch_page(key, page):
         "cond[usage_rgn_cd::EQ]": ASAN_CODE,
     }
     url = API + "?" + urllib.parse.urlencode(q)
+    body, status = "", None
     for attempt in range(4):
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
-                return json.load(r)
+                status, body = r.status, r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            status, body = e.code, e.read().decode("utf-8", "replace")
         except Exception as e:  # noqa: BLE001
-            if attempt == 3:
-                raise
-            print(f"  page {page} 재시도 ({e})", file=sys.stderr)
+            status, body = None, f"{type(e).__name__}: {e}"
+        try:
+            return json.loads(body)
+        except ValueError:
+            pass
+        print(f"  page {page} 응답 오류 (시도 {attempt + 1}/4, HTTP {status})", file=sys.stderr)
+        if attempt < 3:
             time.sleep(2 ** attempt)
+    hint = explain(body)
+    sys.exit(f"공공데이터포털 응답을 읽지 못했습니다 (HTTP {status}).\n"
+             f"{hint}\n응답 내용(앞부분): {body[:400].replace(key, '***')}")
+
+
+def explain(body):
+    if "SERVICE_KEY_IS_NOT_REGISTERED" in body or "등록되지 않은" in body:
+        return ("→ 인증키가 아직 활성화되지 않았거나 잘못 입력되었습니다. 활용신청 승인 후 1~2시간 기다리거나, "
+                "마이페이지의 '일반 인증키(Decoding)' 값을 그대로 다시 저장해 주세요.")
+    if "SERVICE_ACCESS_DENIED" in body or "Forbidden" in body:
+        return "→ 이 API(한국조폐공사_통합_가맹점기본정보)에 대한 활용신청이 승인되었는지 확인해 주세요."
+    if "LIMITED_NUMBER_OF_SERVICE_REQUESTS" in body:
+        return "→ 하루 호출 한도를 넘었습니다. 내일 다시 실행해 주세요."
+    if not body.strip():
+        return "→ 빈 응답입니다. 보통 인증키가 아직 활성화되지 않은 경우입니다. 1~2시간 뒤 다시 실행해 주세요."
+    return "→ 아래 응답 내용을 확인해 주세요."
 
 
 def fetch_all(key):
@@ -86,9 +110,11 @@ def to_float(v):
 
 
 def main():
-    key = os.environ.get("DATA_GO_KR_KEY")
+    key = (os.environ.get("DATA_GO_KR_KEY") or "").strip()
     if not key:
         sys.exit("DATA_GO_KR_KEY 환경변수에 공공데이터포털 인증키를 넣어 주세요.")
+    if "%" in key:  # Encoding 키를 넣은 경우 → Decoding 키로 바꿔 사용
+        key = urllib.parse.unquote(key)
 
     rows = fetch_all(key)
     gas = [r for r in rows if is_gas_station(r) and is_active(r)]
