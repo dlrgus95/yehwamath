@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>아산페이 주유소 지도</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root { --bg:#fff; --fg:#1d2433; --muted:#667085; --line:#e4e7ec; --accent:#0b6bcb; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151b; --fg:#e8eaee; --muted:#98a2b3; --line:#2a2f3a; --accent:#5aa6ff; } }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  .app { display:grid; grid-template-columns: 340px 1fr; height:100%; }
+  aside { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  header { padding:16px; border-bottom:1px solid var(--line); }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .meta { font-size:12px; color:var(--muted); line-height:1.5; }
+  input[type=search] { width:100%; margin-top:10px; padding:8px 10px; border:1px solid var(--line);
+    border-radius:8px; background:var(--bg); color:var(--fg); font-size:14px; }
+  ul { list-style:none; margin:0; padding:0; overflow:auto; flex:1; }
+  li { padding:10px 16px; border-bottom:1px solid var(--line); cursor:pointer; }
+  li:hover { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+  li b { display:block; font-size:14px; }
+  li span { font-size:12px; color:var(--muted); }
+  li.nocoord b::after { content:" · 좌표 없음"; font-weight:400; color:var(--muted); font-size:12px; }
+  #map { height:100%; }
+  .empty { padding:16px; font-size:13px; color:var(--muted); line-height:1.6; }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: 55vh 1fr; }
+    #map { grid-row:1; } aside { grid-row:2; border-right:0; border-top:1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <header>
+      <h1>아산페이 주유소 지도</h1>
+      <div class="meta" id="meta">불러오는 중…</div>
+      <input type="search" id="q" placeholder="이름·주소·동 검색">
+    </header>
+    <ul id="list"></ul>
+  </aside>
+  <div id="map"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const map = L.map('map').setView([36.79, 127.0], 11);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let stations = [], markers = [];
+
+function render(filter) {
+  const q = (filter || '').trim().toLowerCase();
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  markers.forEach(m => m.remove()); markers = [];
+  const shown = stations.filter(s => !q || [s.name, s.addr, s.emd].join(' ').toLowerCase().includes(q));
+  const bounds = [];
+  shown.forEach(s => {
+    const li = document.createElement('li');
+    li.innerHTML = `<b>${esc(s.name)}</b><span>${esc(s.addr)}${s.tel ? ' · ' + esc(s.tel) : ''}</span>`;
+    let m = null;
+    if (s.lat && s.lng) {
+      m = L.marker([s.lat, s.lng]).addTo(map)
+        .bindPopup(`<b>${esc(s.name)}</b><br>${esc(s.addr)}${s.tel ? '<br>' + esc(s.tel) : ''}`);
+      markers.push(m); bounds.push([s.lat, s.lng]);
+    } else li.classList.add('nocoord');
+    li.onclick = () => { if (m) { map.setView(m.getLatLng(), 16); m.openPopup(); } };
+    list.appendChild(li);
+  });
+  if (!shown.length) list.innerHTML = '<li class="empty">검색 결과가 없습니다.</li>';
+  if (bounds.length) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+}
+
+fetch('data/gas_stations.json', { cache: 'no-store' })
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(d => {
+    stations = d.stations || [];
+    const m = d.meta || {};
+    document.getElementById('meta').innerHTML =
+      `'정책수당 전용' 문구가 없는 주유소·충전소 <b>${stations.length}</b>곳` +
+      (m.excluded_policy_only != null ? ` (정책수당 전용 ${m.excluded_policy_only}곳 제외)` : '') +
+      `<br>출처: ${esc(m.source || '')}${m.fetched_at ? ' · ' + esc(m.fetched_at) + ' 기준' : ''}`;
+    render('');
+  })
+  .catch(() => {
+    document.getElementById('meta').textContent = '데이터가 아직 없습니다.';
+    document.getElementById('list').innerHTML =
+      '<li class="empty">scripts/fetch_asan_gas.py 를 실행해 data/gas_stations.json 을 만들어 주세요. README 참고.</li>';
+  });
+
+document.getElementById('q').addEventListener('input', e => render(e.target.value));
+</script>
+</body>
+</html>
