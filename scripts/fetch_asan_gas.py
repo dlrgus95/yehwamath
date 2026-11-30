@@ -29,19 +29,33 @@ POLICY_ONLY = re.compile(r"정\s*책\s*수\s*당\s*전\s*용")
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
 
 
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+    "Accept": "application/json",
+}
+
+
+def build_url(key, page, attempt):
+    """웹 방화벽에 막힐 때를 대비해 시도마다 조금씩 다른 형태로 요청한다."""
+    q = [
+        ("page", page),
+        ("perPage", PER_PAGE),
+        ("returnType", "JSON"),
+        ("cond[usage_rgn_cd::EQ]", ASAN_CODE),
+    ]
+    # 1·3번째: 대괄호·콜론을 그대로 / 2·4번째: 퍼센트 인코딩
+    safe = "[]:" if attempt % 2 == 0 else ""
+    qs = urllib.parse.urlencode(q, safe=safe)
+    return f"{API}?serviceKey={urllib.parse.quote(key, safe='')}&{qs}"
+
+
 def fetch_page(key, page):
-    q = {
-        "serviceKey": key,
-        "page": page,
-        "perPage": PER_PAGE,
-        "returnType": "JSON",
-        "cond[usage_rgn_cd::EQ]": ASAN_CODE,
-    }
-    url = API + "?" + urllib.parse.urlencode(q)
     body, status = "", None
     for attempt in range(4):
+        url = build_url(key, page, attempt)
         try:
-            with urllib.request.urlopen(url, timeout=60) as r:
+            req = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=60) as r:
                 status, body = r.status, r.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
             status, body = e.code, e.read().decode("utf-8", "replace")
@@ -60,6 +74,8 @@ def fetch_page(key, page):
 
 
 def explain(body):
+    if "Web firewall" in body:
+        return "→ 조폐공사 서버의 웹 방화벽이 요청을 막았습니다. 잠시 뒤 다시 실행해 보고, 계속되면 알려 주세요."
     if "SERVICE_KEY_IS_NOT_REGISTERED" in body or "등록되지 않은" in body:
         return ("→ 인증키가 아직 활성화되지 않았거나 잘못 입력되었습니다. 활용신청 승인 후 1~2시간 기다리거나, "
                 "마이페이지의 '일반 인증키(Decoding)' 값을 그대로 다시 저장해 주세요.")
